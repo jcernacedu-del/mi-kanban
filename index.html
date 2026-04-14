@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Kanban Planner — Gestión de proyectos para ingenieros" />
+  <title>Kanban Planner</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- Fuentes: IBM Plex para estética técnica/ingenieril -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- SortableJS para drag and drop entre columnas -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════
+       HEADER PRINCIPAL
+  ═══════════════════════════════════════════════════════ -->
+  <header class="encabezado" role="banner">
+    <div class="encabezado__marca">
+      <span class="encabezado__logo" aria-hidden="true">◈</span>
+      <div class="encabezado__texto">
+        <span class="encabezado__nombre">Kanban Planner</span>
+        <span class="encabezado__subtexto" id="fechaHoy"></span>
+      </div>
+    </div>
+
+    <div class="encabezado__acciones">
+      <!-- Indicador de estado de conexión -->
+      <span
+        id="indicadorConexion"
+        class="indicador-conexion"
+        role="status"
+        aria-label="Estado de sincronización"
+        title="Estado de sincronización"
+      ></span>
+
+      <!-- Filtro por etiqueta (visible en desktop) -->
+      <div class="filtro-wrapper" id="filtroWrapper">
+        <svg class="filtro-icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+        </svg>
+        <select id="filtroEtiqueta" class="selector-filtro" aria-label="Filtrar por etiqueta">
+          <option value="">Todas las etiquetas</option>
+        </select>
+      </div>
+
+      <!-- Botón: gestión de etiquetas -->
+      <button
+        id="btnConfigEtiquetas"
+        class="btn-icono"
+        aria-label="Gestionar etiquetas"
+        title="Gestionar etiquetas"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/>
+          <line x1="7" y1="7" x2="7.01" y2="7"/>
+        </svg>
+      </button>
+
+      <!-- Botón: sincronizar manualmente -->
+      <button
+        id="btnSincronizar"
+        class="btn-icono"
+        aria-label="Sincronizar datos"
+        title="Sincronizar con servidor"
+      >
+        <svg id="iconoSync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"/>
+          <path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════
+       QUICK CAPTURE — Vista principal en móvil
+  ═══════════════════════════════════════════════════════ -->
+  <section id="seccionCaptura" class="seccion-captura" aria-label="Captura rápida de tareas">
+    <div class="captura__contenedor">
+      <p class="captura__label">// captura rápida</p>
+      <div class="captura__formulario" role="form" aria-label="Agregar nueva tarea">
+        <input
+          type="text"
+          id="inputCaptura"
+          class="captura__input"
+          placeholder="¿Qué tienes en mente?"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          maxlength="200"
+          aria-label="Nueva tarea"
+        />
+        <button id="btnAgregar" class="btn-primario btn-captura" aria-label="Agregar tarea al inbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Agregar</span>
+        </button>
+      </div>
+      <p class="captura__hint" aria-hidden="true">
+        <kbd>Enter</kbd> para confirmar · Enviado directo a Inbox
+      </p>
+    </div>
+  </section>
+
+  <!-- Botón "Ver tablero" — visible SOLO en móvil -->
+  <div class="contenedor-btn-tablero" id="contenedorBtnTablero">
+    <button id="btnVerTablero" class="btn-secundario" aria-expanded="false" aria-controls="tableroKanban">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="14" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+      </svg>
+      <span id="textoBtnTablero">Ver tablero</span>
+    </button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════
+       TABLERO KANBAN — 5 columnas
+  ═══════════════════════════════════════════════════════ -->
+  <main
+    id="tableroKanban"
+    class="tablero-kanban"
+    aria-label="Tablero Kanban de proyectos"
+    role="main"
+  >
+    <!-- Las 5 columnas se generan dinámicamente en app.js -->
+    <!-- Estructura generada:
+    <div class="columna-kanban [columna--bloqueada]" data-estado="Inbox">
+      <div class="columna__encabezado">
+        <div class="columna__info">
+          <span class="columna__icono">◉</span>
+          <span class="columna__nombre">Inbox</span>
+        </div>
+        <span class="columna__contador badge">0</span>
+      </div>
+      <div class="columna__cuerpo" id="col-Inbox" data-estado="Inbox">
+        [tarjetas aquí]
+      </div>
+    </div>
+    -->
+  </main>
+
+  <!-- ═══════════════════════════════════════════════════════
+       DRAWER DE EDICIÓN DE TAREA
+  ═══════════════════════════════════════════════════════ -->
+  <div
+    id="overlayDrawer"
+    class="overlay"
+    aria-hidden="true"
+    role="presentation"
+  ></div>
+
+  <aside
+    id="drawerTarea"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Editor de tarea"
+    aria-hidden="true"
+  >
+    <div class="drawer__encabezado">
+      <div class="drawer__encabezado-info">
+        <span id="drawerIdTarea" class="drawer__id-tarea"></span>
+        <h2 class="drawer__titulo">Nueva tarea</h2>
+      </div>
+      <button id="btnCerrarDrawer" class="btn-icono btn-icono--lg" aria-label="Cerrar panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer__cuerpo" id="drawerCuerpo">
+      <!-- ID oculto -->
+      <input type="hidden" id="campoId" />
+
+      <!-- Título -->
+      <div class="campo-grupo">
+        <label class="campo-etiqueta" for="campoTitulo">Título</label>
+        <input
+          type="text"
+          id="campoTitulo"
+          class="campo-input"
+          placeholder="Nombre de la tarea"
+          maxlength="200"
+          required
+        />
+      </div>
+
+      <!-- Estado y Prioridad en fila -->
+      <div class="campo-fila">
+        <div class="campo-grupo">
+          <label class="campo-etiqueta" for="campoEstado">Estado</label>
+          <select id="campoEstado" class="campo-select">
+            <option value="Inbox">Inbox</option>
+            <option value="En Cola">En Cola</option>
+            <option value="En Proceso">En Proceso</option>
+            <option value="Esperando / Bloqueado">Esperando / Bloqueado</option>
+            <option value="Hecho">Hecho</option>
+          </select>
+        </div>
+        <div class="campo-grupo">
+          <label class="campo-etiqueta" for="campoPrioridad">Prioridad</label>
+          <select id="campoPrioridad" class="campo-select">
+            <option value="Alta">Alta</option>
+            <option value="Media" selected>Media</option>
+            <option value="Baja">Baja</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Fechas en fila -->
+      <div class="campo-fila">
+        <div class="campo-grupo">
+          <label class="campo-etiqueta" for="campoFechaInicio">Fecha inicio</label>
+          <input type="date" id="campoFechaInicio" class="campo-input campo-input--fecha" />
+        </div>
+        <div class="campo-grupo">
+          <label class="campo-etiqueta" for="campoFechaVence">Fecha vencimiento</label>
+          <input type="date" id="campoFechaVence" class="campo-input campo-input--fecha" />
+        </div>
+      </div>
+
+      <!-- Etiquetas — chips seleccionables -->
+      <div class="campo-grupo">
+        <label class="campo-etiqueta">Etiquetas</label>
+        <div id="selectorEtiquetasChips" class="selector-etiquetas-chips" role="group" aria-label="Seleccionar etiquetas"></div>
+      </div>
+
+      <!-- Notas -->
+      <div class="campo-grupo">
+        <label class="campo-etiqueta" for="campoNotas">Notas</label>
+        <textarea
+          id="campoNotas"
+          class="campo-textarea"
+          placeholder="Contexto, referencias, detalles técnicos..."
+          rows="4"
+        ></textarea>
+      </div>
+
+      <!-- Checklist dinámica -->
+      <div class="campo-grupo">
+        <div class="checklist-encabezado">
+          <label class="campo-etiqueta">Checklist</label>
+          <span id="checklistProgreso" class="checklist-progreso"></span>
+        </div>
+        <div id="listaChecklist" class="lista-checklist" role="list"></div>
+        <div class="checklist-agregar">
+          <input
+            type="text"
+            id="inputNuevoItem"
+            class="campo-input campo-input--sm"
+            placeholder="Añadir ítem..."
+            maxlength="150"
+          />
+          <button id="btnAgregarItem" class="btn-ghost" aria-label="Agregar ítem a checklist">
+            + Agregar
+          </button>
+        </div>
+      </div>
+    </div><!-- /drawer__cuerpo -->
+
+    <div class="drawer__pie">
+      <button id="btnEliminarTarea" class="btn-peligro" aria-label="Eliminar tarea">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14H6L5 6"/>
+          <path d="M10 11v6M14 11v6"/>
+          <path d="M9 6V4h6v2"/>
+        </svg>
+        Eliminar
+      </button>
+      <div class="drawer__pie-acciones">
+        <button id="btnCancelarDrawer" class="btn-ghost">Cancelar</button>
+        <button id="btnGuardarTarea" class="btn-primario">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+          Guardar
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══════════════════════════════════════════════════════
+       PANEL DE CONFIGURACIÓN DE ETIQUETAS
+  ═══════════════════════════════════════════════════════ -->
+  <div
+    id="overlayEtiquetas"
+    class="overlay"
+    aria-hidden="true"
+    role="presentation"
+  ></div>
+
+  <aside
+    id="panelEtiquetas"
+    class="drawer drawer--sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Gestionar etiquetas"
+    aria-hidden="true"
+  >
+    <div class="drawer__encabezado">
+      <h2 class="drawer__titulo">Gestionar etiquetas</h2>
+      <button id="btnCerrarEtiquetas" class="btn-icono btn-icono--lg" aria-label="Cerrar panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="drawer__cuerpo">
+      <!-- Lista de etiquetas existentes -->
+      <div id="listaEtiquetasConfig" class="lista-etiquetas-config" role="list">
+        <!-- Renderizado dinámicamente -->
+      </div>
+
+      <div class="separador-seccion">
+        <span>Nueva etiqueta</span>
+      </div>
+
+      <!-- Formulario crear etiqueta -->
+      <div class="campo-grupo">
+        <label class="campo-etiqueta" for="inputNombreEtiqueta">Nombre</label>
+        <div class="etiqueta-nueva-form">
+          <input
+            type="text"
+            id="inputNombreEtiqueta"
+            class="campo-input"
+            placeholder="Ej: ARPL, Tesis, Urgente..."
+            maxlength="30"
+          />
+          <label for="inputColorEtiqueta" class="campo-etiqueta" style="margin-top:0">Color</label>
+          <input
+            type="color"
+            id="inputColorEtiqueta"
+            class="campo-color"
+            value="#4f8ef7"
+            aria-label="Color de la etiqueta"
+          />
+        </div>
+        <!-- Preview de la nueva etiqueta -->
+        <div id="previewEtiqueta" class="preview-etiqueta">
+          <span id="chipPreview" class="chip-etiqueta">Vista previa</span>
+        </div>
+      </div>
+      <button id="btnCrearEtiqueta" class="btn-primario btn-primario--full">
+        + Crear etiqueta
+      </button>
+    </div>
+  </aside>
+
+  <!-- ═══════════════════════════════════════════════════════
+       TOAST DE NOTIFICACIONES
+  ═══════════════════════════════════════════════════════ -->
+  <div
+    id="contenedorToast"
+    class="contenedor-toast"
+    role="status"
+    aria-live="polite"
+    aria-atomic="false"
+  ></div>
+
+  <!-- ═══════════════════════════════════════════════════════
+       OVERLAY DE CARGA INICIAL
+  ═══════════════════════════════════════════════════════ -->
+  <div id="overlayInicial" class="overlay-carga" aria-hidden="true">
+    <div class="carga-contenido">
+      <span class="carga-logo">◈</span>
+      <span class="carga-texto">Kanban Planner</span>
+      <div class="carga-barra">
+        <div class="carga-barra__relleno"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
